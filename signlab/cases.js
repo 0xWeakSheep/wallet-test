@@ -1,7 +1,10 @@
 // Offline fixtures only. The test domain never follows a protocol's real deployment.
 // Fixed synthetic parties, past timestamps and no input from URLs or connected accounts.
 const addr = n => '0x'+n.repeat(40)
-const A=addr('1'), B=addr('2'), X=addr('a'), Y=addr('b')
+const A=addr('1'), B=addr('2')
+const X='0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', Y='0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
+const pUSD='0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB'
+const usdcE='0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174'
 const zero = addr('0'), empty = '0x'+'00'.repeat(32)
 const start=1704067200, stop=1704153600, nonce=7
 const word = x=>x.slice(2).padStart(64,'0')
@@ -29,13 +32,13 @@ batch('会话密钥授权',[{target:A,value:'0',data:'0x24017fae'+word(B)+word('
 batch('撤销会话密钥',[{target:A,value:'0',data:'0xe63f952f'+word(B)}],
   '对照授权用例，检查钱包是否明确显示撤销操作。',[['内部操作','revokeSessionSigner'],['撤销对象',B],['调用数量','1']])
 const clear='0x095ea7b3'+word(B)+word('0x00')
-batch('批量清空额度',[X,Y].map(target=>({target,value:'0',data:clear})),
-  '检查是否分别展示两次调用的目标，以及每次归零的授权额度。',[['调用 1',X],['调用 2',Y],['操作','approve × 2'],['新额度','0']])
+batch('批量清空额度',[pUSD,usdcE].map(target=>({target,value:'0',data:clear})),
+  '检查是否分别展示两次调用的目标，以及每次归零的授权额度。',[['调用 1',pUSD],['调用 2',usdcE],['操作','approve × 2'],['新额度','0']])
 const order={salt:'712',maker:A,signer:A,tokenId:'71200000000000000000001',makerAmount:'5200000',takerAmount:'10000000',side:0,signatureType:0,timestamp:String(start*1000),metadata:empty,builder:empty}
 const orderRows=[['订单方向','买入 · side = 0'],['支付数量','5.2（按 6 位小数）'],['份额','10'],['限价','0.52']]
 sample(pm,poly,'预测市场买单','Order',schema.Order,order,'核对买卖方向和报价。仅凭模拟 tokenId 无法确定真实事件或结果。',orderRows)
 sample(pm,poly,'嵌套订单','TypedDataSign',schema.TypedDataSign,
-  {contents:{...order,signatureType:3},name:'SignLab Test Wallet',version:'1',chainId:31337,verifyingContract:A,salt:empty},
+  {contents:{...order,signatureType:3},name:'SignLab Test Wallet',version:'1',chainId:137,verifyingContract:A,salt:empty},
   '检查钱包是否展开 contents，显示内层订单金额和方向。',[['内层类型','Order'],...orderRows],{Order:schema.Order})
 sample(pm,'Predict.fun','预测市场卖单','Order',
   'salt:uint256 maker:address signer:address taker:address tokenId:uint256 makerAmount:uint256 takerAmount:uint256 expiration:uint256 nonce:uint256 feeRateBps:uint256 side:uint8 signatureType:uint8',
@@ -97,8 +100,29 @@ hl('ApproveBuilderFee','费用授权','maxFeeRate:string builder:address nonce:u
 hl('ConvertToMultiSigUser','切换多签账户','signers:string nonce:uint64',
   {signers:JSON.stringify({authorizedUsers:[A,B],threshold:2}),nonce},[['签名人数','2'],['阈值','2']])
 
-export function payload(item,chainId=31337){
-  return {domain:{name:'SignLab LOCAL TEST',version:'test-1',chainId,verifyingContract:zero},
-    types:{EIP712Domain:fields('name:string version:string chainId:uint256 verifyingContract:address'),...item.types},
+export function payload(item,chainId=reference(item).chainId??421614){
+  return {domain:{name:'SignLab LOCAL TEST',version:'test-1',chainId,verifyingContract:reference(item).address,salt:'0x'+'71'.repeat(32)},
+    types:{EIP712Domain:fields('name:string version:string chainId:uint256 verifyingContract:address salt:bytes32'),...item.types},
     primaryType:item.primaryType,message:item.message}
+}
+
+// Reference deployment for each fixture. The same address can have different
+// meanings on other chains. Never substitute the user's account for A or B.
+const deployments={
+  'Polymarket':[137,'Polygon · CTF Exchange','0xE111180000d2663C0091e4f400237545B87B996B'],
+  'Predict.fun':[56,'BNB Smart Chain · CTF Exchange','0x8BC070BEdAB741406F4B1Eb65A72bee27894B689'],
+  'Morpho':[1,'Ethereum · Morpho Blue','0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb'],
+  'Compound V3':[1,'Ethereum · USDC Comet','0xc3d688B66703497DAA19211EEdff47f25384cdc3'],
+  'Aave':[1,'Ethereum · USDC 浮动债务代币','0x72E95b8931767C79bA4EeE721354d6E99a61D004'],
+  'CoW Swap':[1,'Ethereum · GPv2Settlement','0x9008D19f58AAbD9eD0D60971565AA8510560ab41'],
+  '1inch V4':[1,'Ethereum · Limit Order V4','0x111111125421ca6dc452d289314280a0f8842a65'],
+  'Coinbase':[1,'Ethereum · SpendPermissionManager','0xf85210B21cC50302F477BA56686d2019dC9b67Ad'],
+  'ERC-4337':[1,'Ethereum · EntryPoint v0.8','0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108'],
+  'Hyperliquid':[null,'按官方 SDK 使用零地址',zero],
+  'Safe':[1,'Ethereum · Safe 实例（模拟账户）',A],
+  'DepositWallet':[137,'Polygon · Deposit Wallet 实例（模拟账户）',A]
+}
+export function reference(c) {
+  const [chainId,name,address]=deployments[c.primaryType==='Batch'?'DepositWallet':c.protocol]
+  return {chainId,name,address}
 }

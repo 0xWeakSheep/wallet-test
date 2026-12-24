@@ -64,3 +64,5 @@ section,.review,#tabs{padding-inline:16px}.intro{padding-block:15px}h1{font-size
 #choices button span{flex:1;min-width:0;text-align:left;font-size:13px}
 #choices button{padding:11px 14px}
 @media(max-width:440px){#dialog{padding:18px}.local{display:none}}
+.contract{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:0 0 13px;padding:11px 13px;background:#f7f8fa;border-radius:8px}
+.contract strong,.contract code{font-size:12px}.contract code{color:#43556a}.contract small{width:100%;color:#87530f}

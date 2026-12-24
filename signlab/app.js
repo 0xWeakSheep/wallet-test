@@ -1,5 +1,5 @@
 import {setupDiscovery} from './wallets.js'
-import { cases, payload } from './cases.js'
+import { cases, payload, reference } from './cases.js'
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>'
 document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i))
@@ -78,6 +78,11 @@ function render(){
     }
     $('json').scrollTop=0
   }
+  const ref=reference(c)
+  $('ref').textContent=ref.name
+  $('address').textContent=ref.address
+  $('warning').hidden=!active||!ref.chainId||active.chain===ref.chainId
+  $('warning').textContent='当前链与参考部署不一致。要核对合约识别，请在扩展里切到链 ID '+ref.chainId+' 后重新连接。'
   $('status').textContent=busy?'等待钱包响应…':r.response
   $('signlabel').textContent=busy?'等待钱包…':active?'发起签名测试':'连接币安钱包'
   $('connect').disabled=$('sign').disabled=$('reset').disabled=busy
@@ -181,7 +186,9 @@ async function sign(){
   try{
     const [id,addresses]=await Promise.all(['eth_chainId','eth_accounts'].map(method=>provider.request({method})))
     if(active!==session||chainId(id)!==chain||addresses[0]?.toLowerCase()!==account.toLowerCase())return changed()
-    if(typed.domain.name!=='SignLab LOCAL TEST'||!/^0x0{40}$/.test(typed.domain.verifyingContract))throw Error()
+    if(typed.domain.name!=='SignLab LOCAL TEST'||typed.domain.version!=='test-1'||
+       typed.domain.salt!=='0x'+'71'.repeat(32)||typed.domain.verifyingContract!==reference(c).address||
+       typed.domain.chainId!==chain)throw Error()
     // Discard the response immediately; no log, storage, clipboard or network sink.
     const ok=await provider.request({method:'eth_signTypedData_v4',params:[account,JSON.stringify(typed)]})
       .then(v=>typeof v==='string'&&/^0x[0-9a-f]+$/i.test(v))
@@ -208,4 +215,8 @@ $('export').onclick=()=>{
 $('connect').onclick=picker;$('sign').onclick=sign
 render()
 
-if(location.hash==='#binance')picker()
+function openBinance(){
+  if(location.hash==='#binance'&&!$('dialog').open&&!busy&&!active)picker()
+}
+window.addEventListener('hashchange',openBinance)
+openBinance()

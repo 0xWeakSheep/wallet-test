@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {setupDiscovery} from './wallets.js'
-import {cases,payload} from './cases.js'
+import {cases,payload,reference} from './cases.js'
 
 const mock = extra => ({request(){assert.fail('Discovery must not call RPC')},...extra})
 function announce(browser,provider,rdns='com.binance.wallet',name='Binance Wallet'){
@@ -56,7 +56,20 @@ test('all cases keep test domain, version and no dynamic input',()=>{
     assert.equal(data.domain.name,'SignLab LOCAL TEST')
     assert.equal(data.domain.version,'test-1')
     assert.equal(data.domain.chainId,56)
+    assert.equal(data.domain.salt,'0x'+'71'.repeat(32))
+    assert.equal(data.domain.verifyingContract, reference(c).address)
+    assert.equal(payload(c).domain.chainId,reference(c).chainId??421614)
     assert.ok(data.types[data.primaryType])
     assert.match(data.domain.verifyingContract,/^0x[\da-f]{40}$/i)
+  }
+})
+test('dynamic account, protocol and zero addresses are kept distinct',()=>{
+  const of = (protocol,type) => cases.find(c=>c.protocol===protocol&&c.primaryType===type)
+  const ref = (protocol,type) => payload(of(protocol,type)).domain.verifyingContract
+  assert.equal(ref('Polymarket','Batch'),of('Polymarket','Batch').message.wallet)
+  assert.equal(ref('Polymarket','Order'),ref('Polymarket','TypedDataSign'))
+  assert.notEqual(ref('Polymarket','Batch'),ref('Polymarket','Order'))
+  for (const c of cases){
+    assert.equal(/^0x0{40}$/.test(reference(c).address),c.protocol==='Hyperliquid')
   }
 })

@@ -1,3 +1,4 @@
+import {setupDiscovery} from './wallets.js'
 import { cases, payload } from './cases.js'
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>'
@@ -51,7 +52,10 @@ function select(i){
 function data(){return payload(current(),active?.chain)}
 function render(){
   const c=current(),r=report(c)
-  $('acct').textContent=active?active.account.slice(0,6)+'…'+active.account.slice(-4):'连接钱包'
+  $('acct').textContent=active?active.account.slice(0,6)+'…'+active.account.slice(-4):'连接币安钱包'
+  const useBinance=!active||active.binance
+  $('walletIcon').innerHTML=icon(useBinance?'brand-binance':'wallet')
+  $('connect').classList.toggle('binance',useBinance)
   $('network').textContent=active?'链 ID '+active.chain:'本地测试'
   $('title').textContent=c.title;$('type').textContent=c.primaryType
   $('category').textContent=c.group;$('protocol').textContent=c.protocol
@@ -75,7 +79,7 @@ function render(){
     $('json').scrollTop=0
   }
   $('status').textContent=busy?'等待钱包响应…':r.response
-  $('signlabel').textContent=busy?'等待钱包…':active?'发起签名测试':'连接测试钱包'
+  $('signlabel').textContent=busy?'等待钱包…':active?'发起签名测试':'连接币安钱包'
   $('connect').disabled=$('sign').disabled=$('reset').disabled=busy
   $('grades').replaceChildren()
   grades.forEach((grade,i)=>{
@@ -92,13 +96,11 @@ function modal(title,text){
   if(!$('dialog').open)$('dialog').showModal()
 }
 $('close').onclick=()=>$('dialog').close()
-const injected=new Map()
-window.addEventListener('eip6963:announceProvider',e=>{
-  const {provider,info}=e.detail||{}
-  if(typeof provider?.request==='function'&&typeof info?.name==='string')injected.set(provider,info.name.slice(0,60))
+let pickerVisible=false
+$('dialog').addEventListener('close',()=>{pickerVisible=false})
+const wallets=setupDiscovery(window,()=>{
+  if(pickerVisible)queueMicrotask(()=>{if(pickerVisible&&$('dialog').open)drawChoices()})
 })
-function discover(){window.dispatchEvent(new Event('eip6963:requestProvider'))}
-discover()
 function disconnect(){
   if(active)for(const key of ['accountsChanged','chainChanged','disconnect']) active.provider.removeListener?.(key,changed)
   active=null;render()
@@ -111,18 +113,51 @@ function errorText(e){
   if([4200,-32601].includes(+e?.code))return '钱包不支持此方法'
   return '请求失败'+(Number.isInteger(e?.code)?' ('+e.code+')':'')
 }
-async function connect(provider,name){
+async function connect({provider,name,binance}){
   if(busy)return
-  $('dialog').close();busy=true;render()
+  pickerVisible=false;$('dialog').close();busy=true;render()
   try{
     const [account]=await provider.request({method:'eth_requestAccounts'})
     const chain=chainId(await provider.request({method:'eth_chainId'}))
     if(!/^0x[\da-f]{40}$/i.test(account))throw Error()
-    active={provider,name,account,chain}
+    active={provider,name,account,chain,binance}
     for(const key of ['accountsChanged','chainChanged','disconnect'])provider.on?.(key,changed)
     toast('已连接。点击发起签名测试，逐项核对。')
   }catch(e){disconnect();toast('连接未完成 · '+errorText(e))}
   finally{busy=false;render()}
+}
+function drawChoices(){
+  const all=wallets.read(),matches=all.filter(p=>p.binance),others=all.filter(p=>!p.binance)
+  const body=$('choices')
+  if(!body)return
+  const expanded=body.querySelector('details')?.open
+  body.replaceChildren()
+  const label=document.createElement('div')
+  label.className='wallet-identity'
+  label.innerHTML=icon('brand-binance')+'<div><strong>Binance Wallet</strong><small></small></div>'
+  label.querySelector('small').textContent=matches.length?'检测到币安钱包接口':'此浏览器未检测到币安钱包接口'
+  body.append(label)
+  function add(parent,choice){
+    const b=makeButton('',()=>connect(choice),choice.binance?'binance':'')
+    b.innerHTML=icon('wallet')+'<span></span>'+icon('arrow-right')
+    b.querySelector('span').textContent=(choice.binance?'连接币安钱包':choice.name)+' · '+choice.source
+    parent.append(b)
+  }
+  for(const choice of matches)add(body,choice)
+  if(!matches.length){
+    const msg=document.createElement('p')
+    msg.textContent='请启用币安钱包扩展并允许访问本机站点，然后刷新页面。若扩展未标明身份，可在其他钱包接口中手动选择。'
+    body.append(msg)
+    const retry=makeButton('重新检测',()=>{wallets.discover();drawChoices();toast('已刷新钱包列表')})
+    body.append(retry)
+  }
+  if(others.length){
+    const more=document.createElement('details'),summary=document.createElement('summary')
+    summary.textContent='其他钱包接口（'+others.length+'）'
+    more.append(summary)
+    for(const choice of others)add(more,choice)
+    more.open=!!expanded;body.append(more)
+  }
 }
 function picker(){
   if(busy)return
@@ -130,17 +165,12 @@ function picker(){
     modal(active.name,active.account+' · 链 ID '+active.chain+'。切换钱包前请导出已有记录。')
     $('dialogBody').append(makeButton('断开本页连接',()=>{disconnect();$('dialog').close()}));return
   }
-  discover()
-  const choices=new Map(injected)
-  const legacy=window.ethereum?.providers
-  if(Array.isArray(legacy))legacy.forEach((p,i)=>{if(!choices.has(p))choices.set(p,'注入钱包 '+(i+1))})
-  if(!choices.size&&window.ethereum?.request)choices.set(window.ethereum,'浏览器钱包')
-  if(!choices.size){
-    modal('未检测到钱包','请在已启用钱包扩展的浏览器里打开本页。可先浏览用例或复制 JSON 到你们的离线解析器。')
-    $('dialogBody').append(makeButton('重新检测',picker));return
-  }
-  modal('选择测试钱包','仅连接空的测试账户。页面不会自动发起签名，也不会切换网络。')
-  for(const [provider,name] of choices)$('dialogBody').append(makeButton(name,()=>connect(provider,name)))
+  wallets.discover()
+  modal('连接币安钱包','SignLab 仅请求测试账户地址和当前网络。连接后，每个签名请求都由你单独发起。')
+  const choices=document.createElement('div');choices.id='choices'
+  $('dialogBody').append(choices)
+  pickerVisible=true
+  drawChoices()
 }
 async function sign(){
   if(!active)return picker()
@@ -177,3 +207,5 @@ $('export').onclick=()=>{
 }
 $('connect').onclick=picker;$('sign').onclick=sign
 render()
+
+if(location.hash==='#binance')picker()

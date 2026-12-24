@@ -5,7 +5,7 @@ import sys, webbrowser
 base = Path(__file__).resolve().parent
 files = {"/":("index.html","text/html"),"/index.html":("index.html","text/html"),
          "/app.css":("app.css","text/css"),"/cases.js":("cases.js","text/javascript"),
-         "/app.js":("app.js","text/javascript"),"/icons.svg":("icons.svg","image/svg+xml")}
+         "/wallets.js":("wallets.js","text/javascript"),"/app.js":("app.js","text/javascript"),"/icons.svg":("icons.svg","image/svg+xml")}
 class Local(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -29,7 +29,7 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1',7712), Local)
     print('SignLab   http://127.0.0.1:7712   Ctrl+C to stop', flush=True)
     if '--open' in sys.argv:
-        webbrowser.open('http://127.0.0.1:7712')
+        webbrowser.open('http://127.0.0.1:7712/#binance')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

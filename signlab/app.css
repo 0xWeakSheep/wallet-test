@@ -53,3 +53,14 @@ section,.review,#tabs{padding-inline:16px}.intro{padding-block:15px}h1{font-size
 #json{padding:15px;font-size:12px}.line{gap:6px}.note{font-size:12px}.review{margin-top:12px}.sub{font-size:12px}
 }
 @media(max-width:390px){.local,#tabs button:not(.link) svg{display:none}.primary{padding-inline:9px}}
+.binance{background:#fcd535;color:#211d0e;border-color:#ebc631}
+.binance:hover{background:#ffde5d;border-color:#dfba2c}
+#connect.binance svg,.wallet-identity svg{fill:currentColor;stroke-width:1.1}
+#dialogTitle{font-size:18px}#dialog{padding:24px}
+.wallet-identity{display:flex;gap:13px;align-items:center;padding:16px;border-radius:11px;background:#f7f8fa;margin-top:17px}
+.wallet-identity svg{width:40px;height:40px;flex:none;color:#f8d135;background:#1c2028;padding:7px;border-radius:11px}
+.wallet-identity strong{font-size:16px}.wallet-identity small{display:block;font-size:12px;margin-top:3px}
+#choices summary{cursor:pointer;padding:15px 0 2px;color:var(--soft);font-size:13px}
+#choices button span{flex:1;min-width:0;text-align:left;font-size:13px}
+#choices button{padding:11px 14px}
+@media(max-width:440px){#dialog{padding:18px}.local{display:none}}

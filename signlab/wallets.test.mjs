@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {setupDiscovery} from './wallets.js'
-import {cases,payload,reference} from './cases.js'
+import {cases,payload,reference,addressFields,addressChanges,reviewRows} from './cases.js'
 
 const mock = extra => ({request(){assert.fail('Discovery must not call RPC')},...extra})
 function announce(browser,provider,rdns='com.binance.wallet',name='Binance Wallet'){
@@ -49,7 +49,7 @@ test('legacy injected wallet list and new requests',()=>{
   discover()
   assert.equal(read().length,2)
 })
-test('all cases keep test domain, version and no dynamic input',()=>{
+test('all cases default to the isolated domain and reference address',()=>{
   assert.equal(cases.length,23)
   for(const c of cases){
     const data=payload(c,56)
@@ -61,6 +61,69 @@ test('all cases keep test domain, version and no dynamic input',()=>{
     assert.equal(payload(c).domain.chainId,reference(c).chainId??421614)
     assert.ok(data.types[data.primaryType])
     assert.match(data.domain.verifyingContract,/^0x[\da-f]{40}$/i)
+  }
+})
+
+const custom='0x'+'ab'.repeat(20)
+const second='0x'+'cd'.repeat(20)
+
+test('receiver edits only change the matching message field and preview',()=>{
+  const orders=cases.filter(c=>c.message.receiver)
+  assert.deepEqual(orders.map(c=>c.protocol),['CoW Swap','1inch V4'])
+  for(const c of orders){
+    const original=payload(c)
+    const typed=payload(c,undefined,{receiver:' '+custom+' '})
+    assert.deepEqual(typed,{...original,message:{...original.message,receiver:custom}})
+    assert.equal(reviewRows(c,typed).find(([label])=>label==='接收方')[1],custom)
+    assert.deepEqual(payload(c),original)
+    assert.deepEqual(addressChanges(c,{receiver:c.message.receiver}),{})
+  }
+})
+
+test('invalid address edits fail and unrelated input cannot change signed fields',()=>{
+  const c=cases.find(c=>c.protocol==='1inch V4')
+  for(const invalid of [null,1,'',custom.slice(1),custom+'0',custom.slice(0,-1)+'z']){
+    assert.throws(()=>payload(c,1,{receiver:invalid}),/receiver/)
+    assert.throws(()=>payload(c,1,{verifyingContract:invalid}),/验签合约/)
+  }
+  assert.deepEqual(payload(c,1,{name:'other',chainId:56,salt:123,maker:custom,version:'1',value:'5'}),payload(c,1))
+})
+
+test('wallet overrides follow Batch self-calls and never replace token targets',()=>{
+  for(const c of cases.filter(c=>c.primaryType==='Batch')){
+    const typed=payload(c,137,{verifyingContract:custom})
+    assert.equal(typed.message.wallet,custom)
+    for(const [i,original] of c.message.calls.entries()){
+      const target=original.target===c.message.wallet?custom:original.target
+      assert.deepEqual(typed.message.calls[i],{...original,target})
+    }
+  }
+  const clear=cases.find(c=>c.message.calls?.length===2)
+  const changed=payload(clear,137,{target1:second})
+  assert.equal(changed.message.calls[1].target,second)
+  assert.equal(reviewRows(clear,changed)[1][1],second)
+  assert.deepEqual(changed.message.calls[0],clear.message.calls[0])
+})
+
+test('inner wallet and outer exchange can be set independently',()=>{
+  const c=cases.find(c=>c.primaryType==='TypedDataSign')
+  const typed=payload(c,137,{verifyingContract:custom,wallet:second})
+  assert.equal(typed.domain.verifyingContract,custom)
+  assert.equal(typed.message.verifyingContract,second)
+  assert.equal(typed.message.contents.signer,second)
+  assert.equal(typed.message.contents.maker,second)
+})
+
+test('every editable field is reflected in its payload and leaves the original intact',()=>{
+  for(const c of cases){
+    const original=structuredClone(payload(c))
+    for(const {key,address} of addressFields(c)){
+      const edited=payload(c,undefined,{[key]:custom})
+      assert.ok(JSON.stringify(edited).includes(custom),c.title+' '+key)
+      assert.deepEqual(edited.domain,{...original.domain,verifyingContract:key==='verifyingContract'?custom:original.domain.verifyingContract})
+      assert.deepEqual(payload(c),original)
+      assert.deepEqual(addressChanges(c,{[key]:address.toLowerCase()}),{})
+    }
   }
 })
 test('dynamic account, protocol and zero addresses are kept distinct',()=>{

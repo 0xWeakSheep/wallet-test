@@ -1,5 +1,5 @@
 import {setupDiscovery} from './wallets.js'
-import { cases, payload, reference } from './cases.js'
+import { cases, payload, reference, addressFields, addressChanges, reviewRows } from './cases.js'
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>'
 document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i))
@@ -7,6 +7,7 @@ const byGroup={'预测市场':'arrows-exchange','借贷协议':'building-bank','
 const grades=['完整解析','部分解析','仅原文','未弹窗']
 const checks=['circle-check','circle-half-2','code','ban']
 const results=new Map()
+const overrides=new Map()
 const main=document.querySelector('main')
 let index=0,raw=false,ungraded=false,busy=false,active=null,timer
 function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3100)}
@@ -17,7 +18,7 @@ function num(n){return String(n).padStart(2,'0')}
 function makeButton(text,fn,cls=''){const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;return b}
 function list(){
   const search=$('search').value.trim().toLowerCase(),nav=$('list')
-  const visible=cases.filter(c=>(!ungraded||!report(c).grade)&&[c.title,c.primaryType,c.protocol,c.group,...c.rows.flat()].join(' ').toLowerCase().includes(search))
+  const visible=cases.filter(c=>(!ungraded||!report(c).grade)&&[c.title,c.primaryType,c.protocol,c.group,...c.rows.flat(),...addressFields(c).map(f=>f.label)].join(' ').toLowerCase().includes(search))
   nav.replaceChildren()
   $('count').textContent=visible.length
   for(const [name,glyph] of Object.entries(byGroup)){
@@ -49,9 +50,26 @@ function select(i){
   }
   if(matchMedia('(max-width:760px)').matches) window.scrollTo(0,0)
 }
-function data(){return payload(current(),active?.chain)}
+function data(){return payload(current(),active?.chain,overrides.get(current().id))}
+function renderAddresses(c,typed){
+  const ref=reference(c),changes=overrides.get(c.id)||{}
+  $('ref').textContent=changes.verifyingContract?'自定义验签合约 · 链 ID '+typed.domain.chainId:ref.name
+  $('address').textContent=typed.domain.verifyingContract
+  $('changedFields').replaceChildren()
+  for(const {key,label} of addressFields(c)){
+    if(key==='verifyingContract'||!changes[key])continue
+    const row=document.createElement('div'),name=document.createElement('span'),value=document.createElement('code')
+    row.className='address-row custom'
+    name.textContent=label+'（自定义）';value.textContent=changes[key]
+    row.append(name,value);$('changedFields').append(row)
+  }
+  $('edit').disabled=$('restore').disabled=busy
+  $('restore').hidden=!overrides.has(c.id)
+  $('warning').hidden=!active||!ref.chainId||active.chain===ref.chainId
+  $('warning').textContent='钱包当前链为 '+active?.chain+'，用例参考链为 '+ref.chainId+'。如需切换，请在扩展里切链后重新连接。'
+}
 function render(){
-  const c=current(),r=report(c)
+  const c=current(),r=report(c),typed=data()
   $('acct').textContent=active?active.account.slice(0,6)+'…'+active.account.slice(-4):'连接币安钱包'
   const useBinance=!active||active.binance
   $('walletIcon').innerHTML=icon(useBinance?'brand-binance':'wallet')
@@ -63,13 +81,18 @@ function render(){
   $('hint').textContent=c.hint;$('graphic').innerHTML=icon(c.id<=2?'key':byGroup[c.group])
   $('prev').disabled=busy||index===0;$('next').disabled=busy||index===cases.length-1
   $('fields').replaceChildren()
-  for(const [key,val] of c.rows){
+  for(const [key,val,editable] of reviewRows(c,typed)){
     const row=document.createElement('div'),v=document.createElement('strong')
     row.className='field';v.textContent=val;row.append(key,v);$('fields').append(row)
+    if(editable){
+      row.classList.add('editable')
+      const btn=makeButton('修改 '+editable,()=>editAddresses(editable),'link')
+      btn.disabled=busy;row.append(btn)
+    }
   }
   $('raw').classList.toggle('active',raw);$('overview').classList.toggle('active',!raw)
   $('fields').hidden=raw;$('json').hidden=!raw
-  const value=JSON.stringify(data(),null,2)
+  const value=JSON.stringify(typed,null,2)
   if($('json').textContent!==value){
     $('json').replaceChildren()
     for(const s of value.split(/("[a-zA-Z0-9_:]+"(?=:))/g)){
@@ -78,11 +101,7 @@ function render(){
     }
     $('json').scrollTop=0
   }
-  const ref=reference(c)
-  $('ref').textContent=ref.name
-  $('address').textContent=ref.address
-  $('warning').hidden=!active||!ref.chainId||active.chain===ref.chainId
-  $('warning').textContent='当前链与参考部署不一致。要核对合约识别，请在扩展里切到链 ID '+ref.chainId+' 后重新连接。'
+  renderAddresses(c,typed)
   $('status').textContent=busy?'等待钱包响应…':r.response
   $('signlabel').textContent=busy?'等待钱包…':active?'发起签名测试':'连接币安钱包'
   $('connect').disabled=$('sign').disabled=$('reset').disabled=busy
@@ -95,6 +114,65 @@ function render(){
   $('progress').textContent='已核对 '+[...results.values()].filter(x=>x.grade).length+' / '+cases.length
   list()
 }
+function setAddresses(c,changes){
+  if(busy||current()!==c)return
+  if(JSON.stringify(overrides.get(c.id)||{})===JSON.stringify(changes))return
+  const custom=Object.keys(changes).length>0
+  if(custom)overrides.set(c.id,changes)
+  else overrides.delete(c.id)
+  const cleared=results.delete(c.id)
+  render()
+  toast((custom?'已应用自定义地址':'已恢复默认地址')+(cleared?'，已清除该用例的旧记录':''))
+}
+function editAddresses(focus='verifyingContract'){
+  if(busy)return
+  const c=current(),fields=addressFields(c),changes=overrides.get(c.id)||{}
+  $('editTitle').textContent='编辑地址 · '+c.protocol
+  const note=c.primaryType==='Batch'?'验签合约会同步到 wallet 和钱包自调用。':
+    c.primaryType==='TypedDataSign'?'内层钱包会同步到订单 maker 和 signer。':''
+  $('editHint').textContent=note+'仅影响当前用例，地址变更会清除本项旧记录。刷新恢复默认。'
+  $('inputs').replaceChildren()
+  const clearError=()=>{
+    $('editError').hidden=true
+    for(const input of $('inputs').querySelectorAll('input'))input.removeAttribute('aria-invalid')
+  }
+  clearError()
+  for(const {key,label,address} of fields){
+    const group=document.createElement('label'),input=document.createElement('input'),hint=document.createElement('small')
+    input.id='input-'+key;input.value=changes[key]??address
+    input.spellcheck=false;input.autocapitalize='off';input.placeholder='0x…'
+    input.setAttribute('aria-describedby','editError')
+    input.oninput=clearError
+    hint.textContent='默认 '+address
+    group.append(label,input,hint);$('inputs').append(group)
+  }
+  $('fillDefaults').onclick=()=>{
+    for(const {key,address} of fields)$('input-'+key).value=address
+    clearError()
+  }
+  $('addressForm').onsubmit=e=>{
+    e.preventDefault()
+    if(busy||current()!==c)return
+    const values={}
+    for(const {key} of fields){
+      const input=$('input-'+key)
+      values[key]=input.value
+      try{addressChanges(c,{[key]:input.value})}
+      catch(err){
+        $('editError').textContent=err.message;$('editError').hidden=false
+        input.setAttribute('aria-invalid','true');input.focus();return
+      }
+    }
+    setAddresses(c,addressChanges(c,values))
+    $('editor').close()
+  }
+  $('editor').showModal()
+  $('input-'+focus).select()
+}
+$('edit').onclick=()=>editAddresses()
+$('restore').onclick=()=>setAddresses(current(),{})
+$('cancelEdit').onclick=$('cancelChanges').onclick=()=>$('editor').close()
+$('editor').addEventListener('close',()=>{$('inputs').replaceChildren()})
 function modal(title,text){
   $('dialogTitle').textContent=title
   const p=document.createElement('p');p.textContent=text;$('dialogBody').replaceChildren(p)
@@ -187,8 +265,8 @@ async function sign(){
     const [id,addresses]=await Promise.all(['eth_chainId','eth_accounts'].map(method=>provider.request({method})))
     if(active!==session||chainId(id)!==chain||addresses[0]?.toLowerCase()!==account.toLowerCase())return changed()
     if(typed.domain.name!=='SignLab LOCAL TEST'||typed.domain.version!=='test-1'||
-       typed.domain.salt!=='0x'+'71'.repeat(32)||typed.domain.verifyingContract!==reference(c).address||
-       typed.domain.chainId!==chain)throw Error()
+       typed.domain.salt!=='0x'+'71'.repeat(32)||typed.domain.chainId!==chain||
+       c!==current()||JSON.stringify(typed)!==JSON.stringify(data()))throw Error()
     // Discard the response immediately; no log, storage, clipboard or network sink.
     const ok=await provider.request({method:'eth_signTypedData_v4',params:[account,JSON.stringify(typed)]})
       .then(v=>typeof v==='string'&&/^0x[0-9a-f]+$/i.test(v))
@@ -207,7 +285,8 @@ $('reset').onclick=()=>{
   $('dialogBody').append(makeButton('确认清空',()=>{results.clear();render();$('dialog').close()}))
 }
 $('export').onclick=()=>{
-  const reportData=cases.map(c=>({id:c.id,protocol:c.protocol,title:c.title,primaryType:c.primaryType,...report(c)}))
+  const reportData=cases.map(c=>({id:c.id,protocol:c.protocol,title:c.title,primaryType:c.primaryType,
+    customFields:Object.keys(overrides.get(c.id)||{}),...report(c)}))
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([JSON.stringify(reportData,null,2)],{type:'application/json'}))
   a.download='signlab-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -216,7 +295,7 @@ $('connect').onclick=picker;$('sign').onclick=sign
 render()
 
 function openBinance(){
-  if(location.hash==='#binance'&&!$('dialog').open&&!busy&&!active)picker()
+  if(location.hash==='#binance'&&!$('dialog').open&&!$('editor').open&&!busy&&!active)picker()
 }
 window.addEventListener('hashchange',openBinance)
 openBinance()

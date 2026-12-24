@@ -1,5 +1,5 @@
 // Offline fixtures only. The test domain never follows a protocol's real deployment.
-// Fixed synthetic parties, past timestamps and no input from URLs or connected accounts.
+// Synthetic defaults, past timestamps and no input from URLs or connected accounts.
 const addr = n => '0x'+n.repeat(40)
 const A=addr('1'), B=addr('2')
 const X='0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', Y='0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
@@ -100,12 +100,6 @@ hl('ApproveBuilderFee','费用授权','maxFeeRate:string builder:address nonce:u
 hl('ConvertToMultiSigUser','切换多签账户','signers:string nonce:uint64',
   {signers:JSON.stringify({authorizedUsers:[A,B],threshold:2}),nonce},[['签名人数','2'],['阈值','2']])
 
-export function payload(item,chainId=reference(item).chainId??421614){
-  return {domain:{name:'SignLab LOCAL TEST',version:'test-1',chainId,verifyingContract:reference(item).address,salt:'0x'+'71'.repeat(32)},
-    types:{EIP712Domain:fields('name:string version:string chainId:uint256 verifyingContract:address salt:bytes32'),...item.types},
-    primaryType:item.primaryType,message:item.message}
-}
-
 // Reference deployment for each fixture. The same address can have different
 // meanings on other chains. Never substitute the user's account for A or B.
 const deployments={
@@ -125,4 +119,83 @@ const deployments={
 export function reference(c) {
   const [chainId,name,address]=deployments[c.primaryType==='Batch'?'DepositWallet':c.protocol]
   return {chainId,name,address}
+}
+
+// Only the listed address fields are editable. Resolve addresses from the
+// original fixture each time, so replacements never cascade into other roles.
+export function addressFields(c) {
+  const m=c.message
+  const fields=[{key:'verifyingContract',label:'验签合约',address:reference(c).address}]
+  const add=(key,label,address)=>fields.push({key,label,address})
+  if(c.primaryType==='TypedDataSign')add('wallet','内层钱包',m.verifyingContract)
+  if(c.primaryType==='Batch')m.calls.forEach(({target},i)=>{
+    if(target!==m.wallet)add('target'+i,'调用 '+(i+1)+' · 代币合约',target)
+  })
+  if(m.receiver)add('receiver','接收方 · receiver',m.receiver)
+  if(m.destination)add('destination','目标地址 · destination',m.destination)
+  if(c.primaryType==='SafeTx'){
+    add('to','调用目标 · 代币合约',m.to)
+    add('refundReceiver','退款接收方 · refundReceiver',m.refundReceiver)
+  }
+  if(c.primaryType==='SpendPermission')add('token','消费代币',m.token)
+  if(c.primaryType==='SpendPermissionBatch')m.permissions.forEach(({token},i)=>add('token'+i,'消费代币 '+(i+1),token))
+  if(c.protocol==='CoW Swap') {
+    add('sellToken','卖出代币',m.sellToken)
+    add('buyToken','买入代币',m.buyToken)
+  }
+  if(c.protocol==='1inch V4') {
+    add('makerAsset','付出代币',m.makerAsset)
+    add('takerAsset','收到代币',m.takerAsset)
+  }
+  return fields
+}
+
+export function addressChanges(c,values={}) {
+  const changes={}
+  for(const {key,label,address} of addressFields(c)){
+    if(!Object.hasOwn(values,key))continue
+    const value=values[key]
+    if(typeof value!=='string'||!/^0x[0-9a-fA-F]{40}$/.test(value.trim())){
+      throw new Error(label+'需以 0x 开头，后接 40 位十六进制字符。')
+    }
+    if(value.trim().toLowerCase()!==address.toLowerCase())changes[key]=value.trim()
+  }
+  return changes
+}
+
+export function payload(item,chainId=reference(item).chainId??421614,values={}){
+  const changes=addressChanges(item,values)
+  const verifyingContract=changes.verifyingContract??reference(item).address
+  const message=structuredClone(item.message)
+  if(item.primaryType==='Batch'){
+    message.wallet=verifyingContract
+    message.calls.forEach((call,i)=>{
+      call.target=call.target===item.message.wallet?verifyingContract:changes['target'+i]??call.target
+    })
+  }
+  if(item.primaryType==='TypedDataSign'&&changes.wallet){
+    message.verifyingContract=message.contents.maker=message.contents.signer=changes.wallet
+  }
+  for(const key of ['receiver','destination','refundReceiver','to','token','sellToken','buyToken','makerAsset','takerAsset']){
+    if(changes[key])message[key]=changes[key]
+  }
+  if(item.primaryType==='SpendPermissionBatch')message.permissions.forEach((permission,i)=>{
+    permission.token=changes['token'+i]??permission.token
+  })
+  return {domain:{name:'SignLab LOCAL TEST',version:'test-1',chainId,verifyingContract,salt:'0x'+'71'.repeat(32)},
+    types:{EIP712Domain:fields('name:string version:string chainId:uint256 verifyingContract:address salt:bytes32'),...item.types},
+    primaryType:item.primaryType,message}
+}
+
+export function reviewRows(c,typed) {
+  return c.rows.map(([label,value])=>{
+    if(label==='接收方'&&c.message.receiver)return [label,typed.message.receiver,'receiver']
+    if(label==='目标'&&c.message.destination)return [label,typed.message.destination,'destination']
+    if(c.primaryType==='SafeTx'&&value===c.message.to)return [label,typed.message.to]
+    if(c.primaryType==='Batch'){
+      const i=c.message.calls.findIndex(call=>call.target===value)
+      if(i>=0)return [label,typed.message.calls[i].target]
+    }
+    return [label,value]
+  })
 }

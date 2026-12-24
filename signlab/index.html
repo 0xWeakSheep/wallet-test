@@ -32,8 +32,12 @@
 <section id="fields"></section>
 <pre id="json" hidden></pre>
 <section class="actions">
-<div class="contract"><strong id="ref"></strong><code id="address"></code><small id="warning" hidden></small></div>
-<div class="note"><span data-i="shield-check"></span><span>仅使用测试账户。签名域已隔离，参与方为模拟地址，不发送交易。<br>查看钱包弹窗后可直接拒绝，页面不保留签名。</span></div>
+<div class="contract">
+  <div class="line"><strong id="ref"></strong><span class="push"></span><button class="link" id="restore" hidden>恢复默认</button><button id="edit" aria-haspopup="dialog">编辑地址</button></div>
+  <div class="address-row"><span id="addressLabel">验签合约</span><code id="address"></code></div>
+  <div id="changedFields"></div><small id="warning" hidden></small>
+</div>
+<div class="note"><span data-i="shield-check"></span><span>仅使用测试账户。签名域已隔离，页面不发送交易。<br>查看钱包弹窗后可直接拒绝，页面不保留签名。</span></div>
 <div class="line buttons"><div><small>钱包响应</small><div id="status" role="status"></div></div><div class="push"></div><button class="primary" id="sign"><span data-i="test-pipe"></span><span id="signlabel">发起签名测试</span></button></div>
 </section>
 </article>
@@ -45,6 +49,15 @@
 </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="line"><strong id="dialogTitle">选择测试钱包</strong><div class="push"></div><button id="close" class="link" aria-label="关闭"><span data-i="x"></span></button></div><div id="dialogBody"></div></dialog>
+<dialog id="editor" aria-labelledby="editTitle">
+<form id="addressForm" novalidate autocomplete="off">
+  <div class="line"><strong id="editTitle">编辑地址</strong><div class="push"></div><button type="button" class="link" id="cancelEdit" aria-label="关闭"><span data-i="x"></span></button></div>
+  <p id="editHint"></p>
+  <div id="inputs"></div>
+  <p id="editError" role="alert" hidden></p>
+  <div class="line editActions"><button type="button" class="link" id="fillDefaults"><span data-i="refresh"></span>填入默认值</button><div class="push"></div><button type="button" id="cancelChanges">取消</button><button type="submit" class="primary" id="apply">应用地址</button></div>
+</form>
+</dialog>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

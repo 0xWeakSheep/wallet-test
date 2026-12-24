@@ -64,5 +64,27 @@ section,.review,#tabs{padding-inline:16px}.intro{padding-block:15px}h1{font-size
 #choices button span{flex:1;min-width:0;text-align:left;font-size:13px}
 #choices button{padding:11px 14px}
 @media(max-width:440px){#dialog{padding:18px}.local{display:none}}
-.contract{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin:0 0 13px;padding:11px 13px;background:#f7f8fa;border-radius:8px}
-.contract strong,.contract code{font-size:12px}.contract code{color:#43556a}.contract small{width:100%;color:#87530f}
+.field.editable{grid-template-columns:175px minmax(0,1fr) auto}
+.editable .link,#edit{color:var(--teal);font-size:12px;font-weight:600}
+.contract{margin:0 0 13px;padding:11px 13px 13px;background:#f7f8fa;border-radius:8px}
+.contract strong{font-size:13px}.contract code{font-size:12px;color:#43556a}
+.contract small{display:block;color:#87530f;margin-top:6px}
+#edit{padding:5px 10px;border-radius:6px}#restore{font-size:12px}
+.address-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;color:var(--soft);font-size:12px;margin-top:6px}
+.address-row code{min-width:0}.address-row.custom span{color:var(--teal)}
+#editor{width:min(520px,94%);max-height:92dvh;padding:24px}
+#editTitle{font-size:18px}#editHint{font-size:13px;margin-top:8px}
+#inputs label{display:block;font-size:13px;font-weight:600;margin-top:15px}
+#inputs input{display:block;font:13px/1.6 var(--mono);border:1px solid #ccd7dd;border-radius:7px;padding:9px 10px;margin:5px 0 4px}
+#inputs input:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--pale)}
+#inputs small{display:block;overflow-wrap:anywhere;font:11px/1.55 var(--mono)}
+#inputs [aria-invalid=true]{border-color:#bd412d;box-shadow:0 0 0 3px #fff0ed}
+#editError{font-size:13px;color:#ad341e}
+.editActions{margin-top:20px}.editActions .primary{padding:8px 14px;font-size:14px}
+@media(max-width:990px){.field.editable{grid-template-columns:110px minmax(0,1fr) auto}}
+@media(max-width:760px){
+  .field.editable{grid-template-columns:1fr auto;gap:3px}
+  .editable strong{grid-column:1/-1;grid-row:2}.editable button{grid-area:1/2}
+  #editor{padding:17px}.editActions button{font-size:12px}.editActions .primary{padding:8px 10px}
+  .contract .line{flex-wrap:wrap}.contract strong{flex:1 1 120px}.contract .push{display:none}
+}

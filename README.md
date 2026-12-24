@@ -1,8 +1,16 @@
 # wallet-test
 
-SignLab 是一套在本机运行的 EIP-712 钱包解析测试台。23 个样本覆盖预测市场、借贷账户、兑换订单、智能账户和 Hyperliquid。支持币安钱包浏览器扩展和其他注入式 EVM 钱包。
+SignLab 是静态的 EIP-712 钱包解析测试台，支持 Vercel 和本机运行。23 个样本覆盖预测市场、借贷账户、兑换订单、智能账户和 Hyperliquid。支持币安钱包浏览器扩展和其他注入式 EVM 钱包。
 
-## 启动
+## 部署到 Vercel
+
+1. 打开 [Vercel 新建项目](https://vercel.com/new)，在 Import Git Repository 中选择 [0xWeakSheep/wallet-test](https://github.com/0xWeakSheep/wallet-test)。
+2. 保留仓库根目录 `./`，点击 Deploy。[vercel.json](vercel.json) 已指定 Other 静态站和输出目录 `public`，安装与构建命令留空。无需环境变量、私钥或 RPC 地址。
+3. 在装有币安钱包扩展的浏览器里，用独立标签页打开部署后的 HTTPS 网址。访问 `/#binance` 直接打开钱包选择窗口。只有手动点击后才会请求连接或发起测试签名。
+
+只发布 `public/` 下的静态文件。本地服务、启动脚本和测试留在 `signlab/`。页面禁止嵌入，远程 HTTP 页面仅可预览。建议仅向测试人员开放部署。配置说明见 [Vercel 静态站点设置](https://vercel.com/docs/builds/configure-a-build)。
+
+## 本机启动
 
 需要 Python 3。运行时只用标准库，无需安装 npm 依赖。
 
@@ -14,7 +22,7 @@ macOS 也可以双击 `signlab/启动测试台.command`。打开 [币安钱包�
 
 ## 核对流程
 
-1. 在已启用币安钱包扩展的浏览器中打开页面。确认扩展可访问本机测试页，使用一个无资产的测试账户。
+1. 在已启用币安钱包扩展的浏览器中打开页面。核对域名，确认扩展可访问当前测试页，使用一个无资产的测试账户。
 2. 选择币安钱包，核对真正弹出确认窗口的扩展。页面使用 `binancew3w.ethereum`、EIP-6963 及兼容注入接口发现钱包。扩展自报的名称与标志只能用于选择。
 3. 选取用例，查看签名原文、参考网络、验签合约和预期字段。若网络不匹配，请手动切换到参考链并重新连接。
 4. 点击「发起签名测试」，核对钱包弹窗。查看后可以拒绝。签名成功与解析完整是两个独立的结果。
@@ -33,7 +41,7 @@ macOS 也可以双击 `signlab/启动测试台.command`。打开 [币安钱包�
 - 固定部署使用下表中的官方参考地址。连接后使用钱包当前链 ID。若当前网络与参考部署不匹配，页面会提示，地址本身不变。
 - 所有请求固定使用隔离域 `SignLab LOCAL TEST`、版本 `test-1` 和专用域盐。默认参与方为示例账户，有效期字段使用历史时间。用于测试类型、字段解析和地址识别，无法完全覆盖严格依赖生产域、有效期、真实账户或链上状态的规则。
 - Deposit Wallet 和 Safe 按账户实例验签，样本使用固定模拟实例。Hyperliquid 的用户操作遵循官方 SDK 的零地址约定，并使用虚构的业务网络。
-- 不读取私钥，不自动请求签名，不保存签名，不广播交易。页面不向任何服务上传数据。无自定义载荷或跨设备中转接口。
+- 不读取私钥，不自动请求签名，不保存签名，不广播交易。托管平台会接收页面和静态资源请求。前端不向服务器提交账户、测试数据、核对结果或签名。
 
 ## 部署依据
 
@@ -57,4 +65,4 @@ macOS 也可以双击 `signlab/启动测试台.command`。打开 [币安钱包�
 node --test signlab/wallets.test.mjs
 ```
 
-图标使用 Tabler Icons，许可见 [TABLER-LICENSE.txt](signlab/TABLER-LICENSE.txt)。
+图标使用 Tabler Icons，许可见 [TABLER-LICENSE.txt](public/TABLER-LICENSE.txt)。

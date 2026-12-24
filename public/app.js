@@ -1,4 +1,4 @@
-import {setupDiscovery} from './wallets.js'
+import {setupDiscovery,walletContext} from './wallets.js'
 import { cases, payload, reference, addressFields, addressChanges, reviewRows } from './cases.js'
 const $=id=>document.getElementById(id)
 const icon=name=>'<svg aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>'
@@ -9,6 +9,7 @@ const checks=['circle-check','circle-half-2','code','ban']
 const results=new Map()
 const overrides=new Map()
 const main=document.querySelector('main')
+const context=walletContext(window)
 let index=0,raw=false,ungraded=false,busy=false,active=null,timer
 function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3100)}
 function report(item){return results.get(item.id)||{response:'尚未测试',grade:''}}
@@ -74,7 +75,7 @@ function render(){
   const useBinance=!active||active.binance
   $('walletIcon').innerHTML=icon(useBinance?'brand-binance':'wallet')
   $('connect').classList.toggle('binance',useBinance)
-  $('network').textContent=active?'链 ID '+active.chain:'本地测试'
+  $('network').textContent=active?'链 ID '+active.chain:context.label
   $('title').textContent=c.title;$('type').textContent=c.primaryType
   $('category').textContent=c.group;$('protocol').textContent=c.protocol
   $('pos').textContent=num(c.id)+' / '+cases.length
@@ -102,9 +103,10 @@ function render(){
     $('json').scrollTop=0
   }
   renderAddresses(c,typed)
-  $('status').textContent=busy?'等待钱包响应…':r.response
-  $('signlabel').textContent=busy?'等待钱包…':active?'发起签名测试':'连接币安钱包'
-  $('connect').disabled=$('sign').disabled=$('reset').disabled=busy
+  $('status').textContent=!context.allowed?'请在独立标签页打开 HTTPS 站点或本机测试页':busy?'等待钱包响应…':r.response
+  $('signlabel').textContent=!context.allowed?'仅预览':busy?'等待钱包…':active?'发起签名测试':'连接币安钱包'
+  $('connect').disabled=$('sign').disabled=busy||!context.allowed
+  $('reset').disabled=busy
   $('grades').replaceChildren()
   grades.forEach((grade,i)=>{
     const b=makeButton('',()=>save(c,{grade:r.grade===grade?'':grade}),r.grade===grade?'chosen':'')
@@ -181,7 +183,7 @@ function modal(title,text){
 $('close').onclick=()=>$('dialog').close()
 let pickerVisible=false
 $('dialog').addEventListener('close',()=>{pickerVisible=false})
-const wallets=setupDiscovery(window,()=>{
+const wallets=context.allowed && setupDiscovery(window,()=>{
   if(pickerVisible)queueMicrotask(()=>{if(pickerVisible&&$('dialog').open)drawChoices()})
 })
 function disconnect(){
@@ -197,7 +199,7 @@ function errorText(e){
   return '请求失败'+(Number.isInteger(e?.code)?' ('+e.code+')':'')
 }
 async function connect({provider,name,binance}){
-  if(busy)return
+  if(busy||!context.allowed)return
   pickerVisible=false;$('dialog').close();busy=true;render()
   try{
     const [account]=await provider.request({method:'eth_requestAccounts'})
@@ -229,7 +231,7 @@ function drawChoices(){
   for(const choice of matches)add(body,choice)
   if(!matches.length){
     const msg=document.createElement('p')
-    msg.textContent='请启用币安钱包扩展并允许访问本机站点，然后刷新页面。若扩展未标明身份，可在其他钱包接口中手动选择。'
+    msg.textContent='请启用币安钱包扩展并允许访问当前站点，然后刷新页面。若扩展未标明身份，可在其他钱包接口中手动选择。'
     body.append(msg)
     const retry=makeButton('重新检测',()=>{wallets.discover();drawChoices();toast('已刷新钱包列表')})
     body.append(retry)
@@ -243,21 +245,21 @@ function drawChoices(){
   }
 }
 function picker(){
-  if(busy)return
+  if(busy||!context.allowed)return
   if(active){
     modal(active.name,active.account+' · 链 ID '+active.chain+'。切换钱包前请导出已有记录。')
     $('dialogBody').append(makeButton('断开本页连接',()=>{disconnect();$('dialog').close()}));return
   }
   wallets.discover()
-  modal('连接币安钱包','SignLab 仅请求测试账户地址和当前网络。连接后，每个签名请求都由你单独发起。')
+  modal('连接币安钱包','请核对当前站点 '+location.host+'。仅连接无资产的测试账户，每笔测试签名均需手动发起。')
   const choices=document.createElement('div');choices.id='choices'
   $('dialogBody').append(choices)
   pickerVisible=true
   drawChoices()
 }
 async function sign(){
+  if(busy||!context.allowed)return
   if(!active)return picker()
-  if(busy||!['127.0.0.1','localhost'].includes(location.hostname)||window.top!==window)return
   const session=active,c=current(),typed=data()
   const {provider,account,chain}=session
   busy=true;render()

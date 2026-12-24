@@ -1,3 +1,12 @@
+// Only direct, secure tabs can interact with an extension. Other pages stay read-only.
+export function walletContext(browser){
+  const {hostname,protocol}=browser.location
+  const local=['127.0.0.1','localhost','[::1]'].includes(hostname)
+  const allowed=browser.top===browser && browser.isSecureContext &&
+    (protocol==='https:' || (local && protocol==='http:'))
+  return {allowed,label:!allowed?'仅预览':local?'本地测试':'HTTPS 测试'}
+}
+
 // Provider names and flags are selection hints only. No permissions are requested on discovery.
 const knownNames = /^(?:binance(?:[ -]?(?:web3|chain|defi))?[ -]?wallet|binance web3|币安(?: web3)?钱包)$/i
 const knownDomains = new Set(['com.binance','com.binance.wallet','com.binance.web3wallet','com.binance.w3w','com.binance.binancewallet'])

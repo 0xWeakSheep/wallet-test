@@ -1,9 +1,27 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {setupDiscovery} from './wallets.js'
-import {cases,payload,reference,addressFields,addressChanges,reviewRows} from './cases.js'
+import {setupDiscovery,walletContext} from '../public/wallets.js'
+import {cases,payload,reference,addressFields,addressChanges,reviewRows} from '../public/cases.js'
 
 const mock = extra => ({request(){assert.fail('Discovery must not call RPC')},...extra})
+function context(url,secure=true,embedded=false){
+  const browser={location:new URL(url),isSecureContext:secure}
+  browser.top=embedded?{}:browser
+  return walletContext(browser)
+}
+test('direct HTTPS tabs and local development servers support the test wallet',()=>{
+  assert.equal(context('https://example.vercel.app/#binance').allowed,true)
+  assert.equal(context('https://custom.example/').allowed,true)
+  assert.equal(context('http://127.0.0.1:7712/').allowed,true)
+  assert.equal(context('http://localhost:7712/').allowed,true)
+})
+test('HTTP sites, frames, local files and insecure contexts stay in preview mode',()=>{
+  assert.equal(context('http://example.vercel.app/').allowed,false)
+  assert.equal(context('https://example.vercel.app/',true,true).allowed,false)
+  assert.equal(context('https://example.vercel.app/',false).allowed,false)
+  assert.equal(context('file:///index.html').allowed,false)
+})
+
 function announce(browser,provider,rdns='com.binance.wallet',name='Binance Wallet'){
   const event=new Event('eip6963:announceProvider')
   event.detail={provider,info:{name,rdns}}

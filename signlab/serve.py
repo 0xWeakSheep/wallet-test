@@ -2,7 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys, webbrowser
-base = Path(__file__).resolve().parent
+base = Path(__file__).resolve().parents[1] / 'public'
 files = {"/":("index.html","text/html"),"/index.html":("index.html","text/html"),
          "/app.css":("app.css","text/css"),"/cases.js":("cases.js","text/javascript"),
          "/wallets.js":("wallets.js","text/javascript"),"/app.js":("app.js","text/javascript"),"/icons.svg":("icons.svg","image/svg+xml")}
